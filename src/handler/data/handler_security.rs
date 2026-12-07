@@ -4,7 +4,6 @@ use crate::database::database_connection::DatabaseConnection;
 use crate::database::table_security::TableSecurity;
 
 use crate::{ log_debug };
-use crate::database::table_asset::TableAsset;
 
 
 #[derive(Debug)]
@@ -28,9 +27,7 @@ pub struct SynchronizeSecurity
 
 pub struct HandlerSecurity
 {
-	db_connection: Arc<DatabaseConnection>,
-	t_asset: TableAsset,
-	t_security: TableSecurity,
+	t_security: TableSecurity
 }
 
 
@@ -43,15 +40,14 @@ impl HandlerSecurity
 	{
 		Self
 		{
-			db_connection: db_connection.clone(),
-			t_asset: TableAsset::new(db_connection.clone()),
 			t_security: TableSecurity::new(db_connection.clone()),
 		}
 	}
 
 
 	/**
-	* Ensures a security exists: if not found by CIK, creates asset and security rows.
+	* Ensures a security exists: if not found by CIK, creates the asset and security rows together (one transaction in
+	* the create_security procedure, so a failure never leaves an asset without its security).
 	* Hash comparison and updates are done by the caller (HandlerSecurityProfile).
 	*/
 	pub async fn synchronize(
@@ -79,38 +75,19 @@ impl HandlerSecurity
 				&synchronize_security.sic,
 				&synchronize_security.website,
 			).await?;
-
-			self.t_asset.update_name_by_security_cik(
-				self.db_connection.pool(),
-				&synchronize_security.cik,
-				&synchronize_security.name,
-			).await?;
 		}
 		else
 		{
 			log_debug!("Security not found in database. Inserting it now..");
 
-			// Both inserts share one transaction: if the security insert fails, the asset insert is rolled back
-			// instead of leaving an orphaned asset row behind. Dropping the transaction without commit() rolls back.
-			let mut transaction = self.db_connection.pool().begin().await?;
-
-			let asset_id: i32 = self.t_asset.create_row(
-				&mut *transaction,
-				"Other",
-				"Other",
+			let asset_id: i32 = self.t_security.create_row(
+				&synchronize_security.cik,
 				&synchronize_security.name,
-				"security",
-			).await?;
-
-			self.t_security.create_row(
-				&mut *transaction,
-				asset_id,
 				&synchronize_security.business_city,
 				&synchronize_security.business_country,
 				&synchronize_security.business_state,
 				&synchronize_security.business_street1,
 				&synchronize_security.business_zip,
-				&synchronize_security.cik,
 				&synchronize_security.description,
 				&synchronize_security.ein,
 				&synchronize_security.entity_type,
@@ -119,8 +96,9 @@ impl HandlerSecurity
 				&synchronize_security.website,
 			).await?;
 
-			transaction.commit().await?;
+			log_debug!("Created security {} (asset {})", synchronize_security.cik, asset_id);
 		}
+
 
 		Ok(())
 	}

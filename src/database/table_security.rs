@@ -1,5 +1,5 @@
 use std::sync::Arc;
-use sqlx::{ Executor, FromRow, MySql };
+use sqlx::FromRow;
 use super::database_connection::DatabaseConnection;
 
 
@@ -31,51 +31,32 @@ impl TableSecurity
 	}
 
 	/**
-	* Accepts any executor (the pool, a connection, or a transaction) so the caller decides whether this insert is
-	* part of a transaction.
+	* Create the asset and security rows in one transaction (stored procedure create_security, defined by
+	* database-initializer). Any failure rolls both back. Returns the new asset id.
+	*
+	* @dev Must not run inside an open transaction: the procedure's START TRANSACTION would commit it.
 	*/
-	pub async fn create_row<'executor, TExecutor>(
+	pub async fn create_row(
 		&self,
-		executor: TExecutor,
-		asset_id: i32,
+		cik: &str,
+		name: &str,
 		business_city: &str,
 		business_country: &str,
 		business_state: &str,
 		business_street1: &str,
 		business_zip: &str,
-		cik: &str,
 		description: &str,
 		ein: &str,
 		entity_type: &str,
 		phone: &str,
 		sic: &str,
 		website: &str,
-	) -> Result<(), Box<dyn std::error::Error>>
-	where
-		TExecutor: Executor<'executor, Database = MySql>,
+	) -> Result<i32, Box<dyn std::error::Error>>
 	{
-		sqlx::query(
-			r#"
-				INSERT INTO security (
-					asset_id,
-					business_street1,
-					business_city,
-					business_country,
-					business_state,
-					business_zip,
-					cik,
-					description,
-					ein,
-					entity_type,
-					phone,
-					sic,
-					website
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-			"#
+		let (asset_id,): (i32,) = sqlx::query_as("CALL create_security(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
+			cik
 		).bind(
-			asset_id
-		).bind(
-			business_street1
+			name
 		).bind(
 			business_city
 		).bind(
@@ -83,9 +64,9 @@ impl TableSecurity
 		).bind(
 			business_state
 		).bind(
-			business_zip
+			business_street1
 		).bind(
-			cik
+			business_zip
 		).bind(
 			description
 		).bind(
@@ -98,11 +79,11 @@ impl TableSecurity
 			sic
 		).bind(
 			website
-		).execute(
-			executor
+		).fetch_one(
+			self.db_connection.pool()
 		).await?;
 
-		Ok(())
+		Ok(asset_id)
 	}
 
 	pub async fn update_row(
@@ -119,7 +100,7 @@ impl TableSecurity
 		phone: &str,
 		sic: &str,
 		website: &str,
-	) -> Result<(), Box<dyn std::error::Error>>
+	) -> Result<SecurityRow, Box<dyn std::error::Error>>
 	{
 		sqlx::query(
 			r#"
@@ -167,6 +148,93 @@ impl TableSecurity
 			self.db_connection.pool()
 		).await?;
 
-		Ok(())
+		// Fetch and return the updated row
+		let security = sqlx::query_as::<_, SecurityRow>(
+			"SELECT * FROM security WHERE cik = ?"
+		).bind(
+	   		cik
+		).fetch_one(
+			self.db_connection.pool()
+		).await?;
+
+		Ok(security)
+	}
+}
+
+
+/*
+* Needs a yield_sync_v1 database built by database-initializer (with its procedures):
+*
+*	APP__DATABASE__URL=mysql://root:password@127.0.0.1:3306/yield_sync_v1 cargo test -- --ignored
+*/
+#[cfg(test)]
+mod tests
+{
+	use super::*;
+
+
+	async fn asset_count(table: &TableSecurity) -> i64
+	{
+		let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM asset").fetch_one(
+			table.db_connection.pool()
+		).await.unwrap();
+
+		n
+	}
+
+	#[tokio::test]
+	#[ignore]
+	async fn create_row_is_atomic()
+	{
+		let table = TableSecurity::new(Arc::new(DatabaseConnection::new().await.unwrap()));
+
+		sqlx::query("DELETE FROM asset WHERE id IN (SELECT asset_id FROM security WHERE cik = '9999999')").execute(
+			table.db_connection.pool()
+		).await.unwrap();
+
+		let before: i64 = asset_count(&table).await;
+
+		let asset_id: i32 = table.create_row(
+			"9999999",
+			"Test Corp",
+			"Austin",
+			"US",
+			"TX",
+			"1 Test Way",
+			"73301",
+			"A test company",
+			"123456789",
+			"operating",
+			"555-0100",
+			"1234",
+			"test.example",
+		).await.unwrap();
+
+		assert!(asset_id > 0);
+		assert!(table.get_by_cik("9999999").await.unwrap().is_some());
+		assert_eq!(asset_count(&table).await, before + 1);
+
+		// Same CIK again: the asset insert succeeds, the security insert fails, both roll back
+		let duplicate = table.create_row(
+			"9999999",
+			"Test Corp Copy",
+			"",
+			"",
+			"",
+			"",
+			"",
+			"",
+			"",
+			"",
+			"",
+			"",
+			"",
+		).await;
+
+		assert!(duplicate.is_err(), "duplicate CIK must fail");
+		assert!(duplicate.unwrap_err().to_string().contains("Duplicate entry"), "original error is passed through");
+		assert_eq!(asset_count(&table).await, before + 1, "no orphan asset row after the failure");
+
+		sqlx::query("DELETE FROM asset WHERE id = ?").bind(asset_id).execute(table.db_connection.pool()).await.unwrap();
 	}
 }
