@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use std::sync::Arc;
 
 use chrono::{ NaiveDate, NaiveDateTime };
@@ -57,6 +58,24 @@ impl TableSecurityFiling
 		).await?;
 
 		Ok(())
+	}
+
+	/**
+	* Accession numbers of every filing stored for a security. Facts that point at a filing outside this set would fail
+	* the filing foreign key, so the fact handlers skip them.
+	*/
+	pub async fn read_accession_numbers(
+		&self,
+		security_cik: &str,
+	) -> Result<HashSet<String>, Box<dyn std::error::Error>>
+	{
+		let rows: Vec<(String,)> = sqlx::query_as("SELECT accession_number FROM filing WHERE security_cik = ?").bind(
+			security_cik
+		).fetch_all(
+			self.db_connection.pool()
+		).await?;
+
+		Ok(rows.into_iter().map(|(accession_number,)| accession_number).collect())
 	}
 
 	pub async fn read_row(

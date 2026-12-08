@@ -1,9 +1,10 @@
 use chrono::{ Local };
 
-use std::collections::HashMap;
+use std::collections::{ HashMap, HashSet };
 use std::sync::Arc;
 
 use crate::database::database_connection::DatabaseConnection;
+use crate::database::table_filing::TableSecurityFiling;
 use crate::database::table_security::TableSecurity;
 use crate::handler::HandlerApiSec;
 use crate::handler::UpdatedSecCompanyfactsAndSubmissions;
@@ -12,6 +13,11 @@ use crate::handler::HandlerFilingEntityCommonStockSharesOutstanding;
 use crate::handler::HandlerSecurityExchangeTicker;
 use crate::handler::HandlerFiling;
 use crate::handler::data::handler_filing_assets::HandlerFilingAssets;
+use crate::handler::data::handler_filing_earnings_per_share_basic::HandlerFilingEarningsPerShareBasic;
+use crate::handler::data::handler_filing_liabilities::HandlerFilingLiabilities;
+use crate::handler::data::handler_filing_revenue_from_contract_with_customer::{
+	HandlerFilingRevenueFromContractWithCustomer,
+};
 use crate::handler::data::handler_sec_submission_file_hash::HandlerSecSubmissionFileHash;
 use crate::handler::file::zip::HandlerFileCompanyfactsZip;
 use crate::handler::file::zip::HandlerFileSubmissionsZip;
@@ -28,10 +34,14 @@ pub struct HandlerDatabaseSecuritySynchronizer
 	h_filing_entity_common_stock_shares_outstanding: HandlerFilingEntityCommonStockSharesOutstanding,
 	h_filing_assets: HandlerFilingAssets,
 	h_filing_common_stock_shares_outstanding: HandlerFilingCommonStockSharesOutstanding,
+	h_filing_earnings_per_share_basic: HandlerFilingEarningsPerShareBasic,
+	h_filing_liabilities: HandlerFilingLiabilities,
+	h_filing_revenue_from_contract_with_customer: HandlerFilingRevenueFromContractWithCustomer,
 	h_sec_submission_file_hash: HandlerSecSubmissionFileHash,
 	h_security: HandlerSecurity,
 	h_security_exchange_ticker: HandlerSecurityExchangeTicker,
 	h_filing: HandlerFiling,
+	t_filing: TableSecurityFiling,
 	t_security: TableSecurity,
 }
 
@@ -55,9 +65,15 @@ impl HandlerDatabaseSecuritySynchronizer
 				h_filing_common_stock_shares_outstanding: HandlerFilingCommonStockSharesOutstanding::new(
 					db_connection.clone()
 				),
+				h_filing_earnings_per_share_basic: HandlerFilingEarningsPerShareBasic::new(db_connection.clone()),
+				h_filing_liabilities: HandlerFilingLiabilities::new(db_connection.clone()),
+				h_filing_revenue_from_contract_with_customer: HandlerFilingRevenueFromContractWithCustomer::new(
+					db_connection.clone()
+				),
 				h_security: HandlerSecurity::new(db_connection.clone()),
 				h_security_exchange_ticker: HandlerSecurityExchangeTicker::new(db_connection.clone()),
 				h_filing: HandlerFiling::new(db_connection.clone()),
+				t_filing: TableSecurityFiling::new(db_connection.clone()),
 				t_security: TableSecurity::new(db_connection.clone()),
 			}
 		)
@@ -222,6 +238,36 @@ impl HandlerDatabaseSecuritySynchronizer
 			).await
 			{
 				log_error!("Failed to synchronize filing_entity_common_stock_shares_outstanding: {}", e);
+			}
+
+			// Liabilities, EPS and revenue only reference filings already stored, so they never trip the foreign key
+			let known_accession_numbers: HashSet<String> = self.t_filing.read_accession_numbers(
+				&submissions_data.cik
+			).await?;
+
+			if let Err(e) = self.h_filing_liabilities.synchronize(
+				&companyfacts.liabilities,
+				&known_accession_numbers,
+			).await
+			{
+				log_error!("Failed to synchronize filing_liabilities: {}", e);
+			}
+
+			if let Err(e) = self.h_filing_earnings_per_share_basic.synchronize(
+				&companyfacts.earnings_per_share_basic,
+				&known_accession_numbers,
+			).await
+			{
+				log_error!("Failed to synchronize filing_earnings_per_share_basic: {}", e);
+			}
+
+			if let Err(e) = self.h_filing_revenue_from_contract_with_customer.synchronize(
+				&companyfacts.revenue_excluding_assessed_tax,
+				&companyfacts.revenue_including_assessed_tax,
+				&known_accession_numbers,
+			).await
+			{
+				log_error!("Failed to synchronize filing_revenue_from_contract_with_customer: {}", e);
 			}
 		}
 		else

@@ -1,4 +1,8 @@
+pub mod filing_quarterly_value;
 pub mod handler_filing_assets;
+pub mod handler_filing_earnings_per_share_basic;
+pub mod handler_filing_liabilities;
+pub mod handler_filing_revenue_from_contract_with_customer;
 pub mod handler_filing_common_stock_shares_outstanding;
 pub mod handler_filing_entity_common_stock_shares_outstanding;
 pub mod handler_sec_submission_file_hash;

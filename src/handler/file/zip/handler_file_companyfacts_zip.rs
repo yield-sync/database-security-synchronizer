@@ -1,3 +1,4 @@
+use chrono::NaiveDate;
 use serde_json::Value;
 use std::path::PathBuf;
 use zip::ZipArchive;
@@ -8,7 +9,9 @@ use crate::schema::{
 	Assets,
 	Companyfacts,
 	CommonStockSharesOutstanding,
+	DurationFact,
 	EntityCommonStockSharesOutstanding,
+	Liabilities,
 };
 
 
@@ -135,6 +138,83 @@ impl HandlerFileCompanyfactsZip
 	}
 
 
+	fn extract_liabilities(&mut self, json_submission: &Value) -> Result<Vec<Liabilities>, Box<dyn std::error::Error>>
+	{
+		let liabilities: Vec<Liabilities> = json_submission.get(
+			"facts"
+		).and_then(
+			|v| v.get("us-gaap")
+		).and_then(
+			|v| v.get("Liabilities")
+		).and_then(
+			|v| v.get("units")
+		).and_then(
+			|v| v.get("USD")
+		).and_then(
+			|v| v.as_array()
+		).filter(
+			|arr| !arr.is_empty()
+		).map(
+			|arr| {
+				arr.iter().filter_map(|item| {
+					Some(
+						Liabilities
+						{
+							filing_accession_number: item.get("accn")?.as_str()?.to_owned(),
+							end: item.get("end")?.as_str()?.to_owned(),
+							fp: item.get("fp")?.as_str()?.to_owned(),
+							fy: item.get("fy")?.as_i64()?,
+							val: item.get("val")?.as_i64()?,
+						}
+					)
+				}).collect()
+			}
+		).unwrap_or_default();
+
+		Ok(liabilities)
+	}
+
+	/**
+	* Facts reported over a period (with a `start`), e.g. facts.us-gaap.EarningsPerShareBasic.units["USD/shares"].
+	* Instant facts and entries missing a field are skipped.
+	*/
+	fn extract_duration_facts(json_submission: &Value, taxonomy: &str, concept: &str, unit: &str) -> Vec<DurationFact>
+	{
+		let date = |item: &Value, key: &str| -> Option<NaiveDate>
+		{
+			NaiveDate::parse_from_str(item.get(key)?.as_str()?, "%Y-%m-%d").ok()
+		};
+
+		json_submission.get(
+			"facts"
+		).and_then(
+			|v| v.get(taxonomy)
+		).and_then(
+			|v| v.get(concept)
+		).and_then(
+			|v| v.get("units")
+		).and_then(
+			|v| v.get(unit)
+		).and_then(
+			|v| v.as_array()
+		).map(
+			|arr| {
+				arr.iter().filter_map(|item| {
+					Some(
+						DurationFact
+						{
+							filing_accession_number: item.get("accn")?.as_str()?.to_owned(),
+							start: date(item, "start")?,
+							end: date(item, "end")?,
+							val: item.get("val")?.as_f64()?,
+						}
+					)
+				}).collect()
+			}
+		).unwrap_or_default()
+	}
+
+
 	pub fn new(path: PathBuf) -> Result<Self, Box<dyn std::error::Error>>
 	{
 		let file = File::open(&path)?;
@@ -181,11 +261,38 @@ impl HandlerFileCompanyfactsZip
 			&json_submission
 		)?;
 
+		let liabilities: Vec<Liabilities> = self.extract_liabilities(&json_submission)?;
+
+		let earnings_per_share_basic: Vec<DurationFact> = Self::extract_duration_facts(
+			&json_submission,
+			"us-gaap",
+			"EarningsPerShareBasic",
+			"USD/shares",
+		);
+
+		let revenue_excluding_assessed_tax: Vec<DurationFact> = Self::extract_duration_facts(
+			&json_submission,
+			"us-gaap",
+			"RevenueFromContractWithCustomerExcludingAssessedTax",
+			"USD",
+		);
+
+		let revenue_including_assessed_tax: Vec<DurationFact> = Self::extract_duration_facts(
+			&json_submission,
+			"us-gaap",
+			"RevenueFromContractWithCustomerIncludingAssessedTax",
+			"USD",
+		);
+
 		Ok(
 			Companyfacts {
 				assets,
 				common_stock_shares_outstanding,
 				entity_common_stock_shares_outstanding,
+				liabilities,
+				earnings_per_share_basic,
+				revenue_excluding_assessed_tax,
+				revenue_including_assessed_tax,
 			}
 		)
 	}
