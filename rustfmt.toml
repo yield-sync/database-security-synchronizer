@@ -1,0 +1,28 @@
+# Formatting config for this repo.
+#
+# Several options below are nightly-only, so run the formatter with:
+#
+#     cargo +nightly fmt
+#
+# Stable rustfmt ignores the nightly options and falls back to its defaults (same-line braces, one blank line), which
+# does NOT match this codebase's style.
+
+edition = "2021"
+unstable_features = true
+newline_style = "Unix"
+
+# Indentation and line length
+hard_tabs = true
+tab_spaces = 4
+max_width = 120
+use_small_heuristics = "Max"
+
+# Opening braces on their own line for items, functions and control flow (nightly)
+brace_style = "AlwaysNextLine"
+control_brace_style = "AlwaysNextLine"
+
+# Keep up to two blank lines between top-level definitions (nightly)
+blank_lines_upper_bound = 2
+
+# Wrapped lists get one item per line with a trailing comma (nightly)
+trailing_comma = "Vertical"
