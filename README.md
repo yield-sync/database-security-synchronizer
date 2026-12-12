@@ -41,3 +41,6 @@ cargo +nightly fmt
 ```
 
 *Don't run plain `cargo fmt`. Stable rustfmt ignores the nightly options and reformats the code into a different style.*
+
+Every file must end with a trailing newline. rustfmt handles this for `.rs` files, and `.editorconfig` tells your
+editor to do the same for every other file.
