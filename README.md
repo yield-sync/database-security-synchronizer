@@ -19,28 +19,5 @@ cargo run --release
 
 ## Formatting
 
-This repo's style (tabs, braces on their own line, two blank lines between definitions) is set in `rustfmt.toml`. Some
-of those options only work on nightly rustfmt, so always format with nightly.
-
-Install nightly rustfmt once:
-
-```sh
-rustup toolchain install nightly --profile minimal -c rustfmt
-```
-
-Check what would change without touching any files:
-
-```sh
-cargo +nightly fmt --check
-```
-
-Format the code:
-
-```sh
-cargo +nightly fmt
-```
-
-*Don't run plain `cargo fmt`. Stable rustfmt ignores the nightly options and reformats the code into a different style.*
-
-Every file must end with a trailing newline. rustfmt handles this for `.rs` files, and `.editorconfig` tells your
-editor to do the same for every other file.
+There's no auto-formatter. `.editorconfig` covers the basics: tabs for indentation, LF line endings, a trailing newline,
+no trailing whitespace, and a 120-character line guide for `.rs` files.
