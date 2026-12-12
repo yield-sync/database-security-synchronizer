@@ -16,3 +16,28 @@ cargo run --release
 
 `cargo run --release`
 `cargo run --release -- --skip-run-immediately`
+
+## Formatting
+
+This repo's style (tabs, braces on their own line, two blank lines between definitions) is set in `rustfmt.toml`. Some
+of those options only work on nightly rustfmt, so always format with nightly.
+
+Install nightly rustfmt once:
+
+```sh
+rustup toolchain install nightly --profile minimal -c rustfmt
+```
+
+Check what would change without touching any files:
+
+```sh
+cargo +nightly fmt --check
+```
+
+Format the code:
+
+```sh
+cargo +nightly fmt
+```
+
+*Don't run plain `cargo fmt`. Stable rustfmt ignores the nightly options and reformats the code into a different style.*
