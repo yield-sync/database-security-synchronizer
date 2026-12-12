@@ -19,4 +19,5 @@ cargo run --release
 
 ## Formatting
 
-Every file must end with a trailing newline. `.editorconfig` tells your editor to handle this.
+There's no auto-formatter. `.editorconfig` covers the basics: tabs for indentation, LF line endings, a trailing newline,
+no trailing whitespace, and a 120-character line guide for `.rs` files.
