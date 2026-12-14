@@ -9,3 +9,4 @@ pub mod handler_sec_submission_file_hash;
 pub mod handler_security;
 pub mod handler_security_exchange_ticker;
 pub mod handler_filing;
+pub mod sic_sector_industry;

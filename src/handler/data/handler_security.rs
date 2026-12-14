@@ -2,6 +2,7 @@ use std::sync::Arc;
 
 use crate::database::database_connection::DatabaseConnection;
 use crate::database::table_security::TableSecurity;
+use crate::handler::data::sic_sector_industry::sector_and_industry_from_sic;
 
 use crate::{ log_debug };
 
@@ -99,6 +100,11 @@ impl HandlerSecurity
 			log_debug!("Created security {} (asset {})", synchronize_security.cik, asset_id);
 		}
 
+		let (sector, industry) = sector_and_industry_from_sic(&synchronize_security.sic);
+
+		log_debug!("SIC {} -> sector {}, industry {}", synchronize_security.sic, sector, industry);
+
+		self.t_security.update_asset_sector_and_industry(&synchronize_security.cik, sector, industry).await?;
 
 		Ok(())
 	}
