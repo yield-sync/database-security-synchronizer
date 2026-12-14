@@ -159,6 +159,40 @@ impl TableSecurity
 
 		Ok(security)
 	}
+
+	/**
+	* Set the sector and industry on the security's asset row. Values missing from the sector / industry reference
+	* tables fall back to "Other" so the foreign keys never fail.
+	*/
+	pub async fn update_asset_sector_and_industry(
+		&self,
+		cik: &str,
+		sector: &str,
+		industry: &str,
+	) -> Result<(), Box<dyn std::error::Error>>
+	{
+		sqlx::query(
+			r#"
+				UPDATE asset
+				INNER JOIN security ON security.asset_id = asset.id
+				SET
+					asset.sector = COALESCE((SELECT s.sector FROM sector s WHERE s.sector = ?), 'Other'),
+					asset.industry = COALESCE((SELECT i.industry FROM industry i WHERE i.industry = ?), 'Other')
+				WHERE
+					security.cik = ?
+			"#
+		).bind(
+			sector
+		).bind(
+			industry
+		).bind(
+			cik
+		).execute(
+			self.db_connection.pool()
+		).await?;
+
+		Ok(())
+	}
 }
 
 
