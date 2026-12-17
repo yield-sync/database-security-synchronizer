@@ -40,9 +40,11 @@ async fn main() -> AppResult<()>
 
 	let args = Args::parse();
 
-	log_info!("Security Profile Builder starting up at {}", Local::now().format("%Y-%m-%d %H:%M:%S"));
+	log_info!("service-security starting up at {}", Local::now().format("%Y-%m-%d %H:%M:%S"));
 
 	let db_connection = Arc::new(DatabaseConnection::new().await?);
+
+	db_connection.prepare().await?;
 
 	let handler_database_security_synchronizer = HandlerDatabaseSecuritySynchronizer::new(db_connection.clone()).await?;
 

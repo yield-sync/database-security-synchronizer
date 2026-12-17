@@ -1,3 +1,15 @@
+# What this service owns
+
+service-security owns `security`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the
+`filing_*` tables, `sec_filing_info` and `sec_submission_file_hash` in the shared yield_sync_v1 database, plus the
+`v_asset_security`, `v_security_*` and `v_stock` views. No other service creates or alters them.
+
+- Change these tables only by adding a new numbered migration in `src/database/database_schema.rs`; never edit one
+  that has been deployed. Migrations are recorded in `service_security_schema_migration`.
+- Views (`RECREATED`) are dropped and created again on every start; edit them in place.
+- Never write to `asset`, `sector` or `industry`: they belong to service-asset. Get asset ids from its
+  `POST /asset/security`.
+
 # Code style
 
 There is no auto-formatter in this repo. Do not add `rustfmt.toml`, do not run `cargo fmt`, and do not reformat code

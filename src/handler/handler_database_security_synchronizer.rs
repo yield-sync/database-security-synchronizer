@@ -25,7 +25,7 @@ use crate::schema::Companyfacts;
 use crate::schema::SubmissionsData;
 
 use crate::{ log_debug, log_ultradebug, log_error, log_info, log_warn };
-use crate::handler::{ HandlerSecurity, SynchronizeSecurity };
+use crate::handler::{ HandlerApiServiceAsset, HandlerSecurity, SynchronizeSecurity };
 
 
 pub struct HandlerDatabaseSecuritySynchronizer
@@ -53,6 +53,14 @@ impl HandlerDatabaseSecuritySynchronizer
 	*/
 	pub async fn new(db_connection: Arc<DatabaseConnection>) -> Result<Self, Box<dyn std::error::Error>>
 	{
+		let service_asset_url: String = std::env::var("APP__SERVICE_ASSET__URL").map_err(
+			|_| "APP__SERVICE_ASSET__URL environment variable not set"
+		)?;
+
+		let service_asset_key: String = std::env::var("APP__SERVICE_ASSET__KEY").map_err(
+			|_| "APP__SERVICE_ASSET__KEY environment variable not set"
+		)?;
+
 		Ok(
 			Self
 			{
@@ -70,7 +78,10 @@ impl HandlerDatabaseSecuritySynchronizer
 				h_filing_revenue_from_contract_with_customer: HandlerFilingRevenueFromContractWithCustomer::new(
 					db_connection.clone()
 				),
-				h_security: HandlerSecurity::new(db_connection.clone()),
+				h_security: HandlerSecurity::new(
+					db_connection.clone(),
+					HandlerApiServiceAsset::new(service_asset_url, service_asset_key),
+				),
 				h_security_exchange_ticker: HandlerSecurityExchangeTicker::new(db_connection.clone()),
 				h_filing: HandlerFiling::new(db_connection.clone()),
 				t_filing: TableSecurityFiling::new(db_connection.clone()),

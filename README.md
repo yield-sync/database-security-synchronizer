@@ -1,3 +1,47 @@
+# service-security
+
+Pulls company data from SEC EDGAR (submissions and company facts) into the shared `yield_sync_v1` database once a
+day.
+
+## What it owns
+
+These tables, views and seed data, created by this service on start (migrations in `src/database/database_schema.rs`,
+recorded in `service_security_schema_migration`):
+
+- `security`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`
+- `filing` and the `filing_*` value tables, `sec_filing_info` (seeded on every start), `sec_submission_file_hash`
+- the `v_asset_security`, `v_security_*` and `v_stock` views (dropped and recreated on every start)
+
+## Assets come from service-asset
+
+Each security's `asset` row belongs to service-asset. On every sync this service calls `POST /asset/security` with the
+CIK, name, and the sector and industry from the SIC code, and stores the returned `asset_id` on the `security` row.
+The call is safe to repeat: the same CIK always gets the same asset.
+
+## Deploy order
+
+service-asset first. This service checks for `asset.security_cik` on start and exits with an error if it's missing.
+
+## Configuration
+
+See `.env.example`. `APP__SERVICE_ASSET__URL` and `APP__SERVICE_ASSET__KEY` are required (the key must match
+service-asset's `APP__SERVICE_KEY`).
+
+## Tests
+
+```sh
+cargo test
+```
+
+The database tests are ignored by default. Point `APP__DATABASE__URL` at a scratch database that service-asset has
+already set up, then run:
+
+```sh
+cargo test -- --include-ignored --test-threads=1
+```
+
+## How it works
+
 1. Upon running the application, the code will check that the zip files are older than 24 hours. If so, it should than rename `companyfacts.zip` to `old.companyfacts.zip` and download the new one using the `handler_api_sec.rs`
 
 *Please avoid extracting the zips to the physical drive as this will take up a lot of disk space*
