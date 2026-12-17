@@ -1,5 +1,5 @@
 /**
-* Maps an SEC SIC code to a sector and industry from the reference data seeded by database-initializer.
+* Maps an SEC SIC code to a sector and industry from the reference data seeded by service-asset.
 *
 * Exact codes are matched first, then the wider SIC ranges. Anything unknown, missing or unparsable is "Other".
 */
@@ -291,7 +291,7 @@ mod tests
 	use super::*;
 
 
-	/// Sectors seeded by database-initializer (src/yield_sync_v1/initial_data.rs)
+	/// Sectors seeded by service-asset (src/schema.rs)
 	const SEEDED_SECTORS: &[&str] = &[
 		"Basic Materials",
 		"Cash",
@@ -309,7 +309,7 @@ mod tests
 		"Utilities",
 	];
 
-	/// Industries seeded by database-initializer (src/yield_sync_v1/initial_data.rs)
+	/// Industries seeded by service-asset (src/schema.rs)
 	const SEEDED_INDUSTRIES: &[&str] = &[
 		"Steel", "Silver", "Other Precious Metals", "Gold", "Copper", "Aluminum", "Paper, Lumber & Forest Products",
 		"Industrial Materials", "Construction Materials", "Chemicals - Specialty", "Chemicals", "Agricultural Inputs",

@@ -31,15 +31,13 @@ impl TableSecurity
 	}
 
 	/**
-	* Create the asset and security rows in one transaction (stored procedure create_security, defined by
-	* database-initializer). Any failure rolls both back. Returns the new asset id.
-	*
-	* @dev Must not run inside an open transaction: the procedure's START TRANSACTION would commit it.
+	* Inserts the security row for an asset that service-asset has already created, and its SEC profile, in one
+	* transaction: a failure leaves neither behind.
 	*/
 	pub async fn create_row(
 		&self,
+		asset_id: i32,
 		cik: &str,
-		name: &str,
 		business_city: &str,
 		business_country: &str,
 		business_state: &str,
@@ -51,12 +49,34 @@ impl TableSecurity
 		phone: &str,
 		sic: &str,
 		website: &str,
-	) -> Result<i32, Box<dyn std::error::Error>>
+	) -> Result<(), Box<dyn std::error::Error>>
 	{
-		let (asset_id,): (i32,) = sqlx::query_as("CALL create_security(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(
-			cik
+		let mut transaction = self.db_connection.pool().begin().await?;
+
+		sqlx::query("INSERT INTO security (asset_id, cik) VALUES (?, ?)").bind(asset_id).bind(cik).execute(
+			&mut *transaction
+		).await?;
+
+		sqlx::query(
+			r#"
+				INSERT INTO security_profile (
+					security_cik,
+					business_city,
+					business_country,
+					business_state,
+					business_street1,
+					business_zip,
+					description,
+					ein,
+					entity_type,
+					phone,
+					sic,
+					website
+				)
+				VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			"#
 		).bind(
-			name
+			cik
 		).bind(
 			business_city
 		).bind(
@@ -79,16 +99,17 @@ impl TableSecurity
 			sic
 		).bind(
 			website
-		).fetch_one(
-			self.db_connection.pool()
+		).execute(
+			&mut *transaction
 		).await?;
 
-		Ok(asset_id)
+		transaction.commit().await?;
+
+		Ok(())
 	}
 
 	/**
-	* Write the security's SEC profile, creating the security_profile row if it doesn't exist (database-initializer
-	* empties that table whenever its schema changes).
+	* Write the security's SEC profile, creating the security_profile row if it doesn't exist.
 	*/
 	pub async fn update_row(
 		&self,
@@ -175,45 +196,11 @@ impl TableSecurity
 
 		Ok(security)
 	}
-
-	/**
-	* Set the sector and industry on the security's asset row. Values missing from the sector / industry reference
-	* tables fall back to "Other" so the foreign keys never fail.
-	*/
-	pub async fn update_asset_sector_and_industry(
-		&self,
-		cik: &str,
-		sector: &str,
-		industry: &str,
-	) -> Result<(), Box<dyn std::error::Error>>
-	{
-		sqlx::query(
-			r#"
-				UPDATE asset
-				INNER JOIN security ON security.asset_id = asset.id
-				SET
-					asset.sector = COALESCE((SELECT s.sector FROM sector s WHERE s.sector = ?), 'Other'),
-					asset.industry = COALESCE((SELECT i.industry FROM industry i WHERE i.industry = ?), 'Other')
-				WHERE
-					security.cik = ?
-			"#
-		).bind(
-			sector
-		).bind(
-			industry
-		).bind(
-			cik
-		).execute(
-			self.db_connection.pool()
-		).await?;
-
-		Ok(())
-	}
 }
 
 
 /*
-* Needs a yield_sync_v1 database built by database-initializer (with its procedures):
+* Needs a scratch yield_sync_v1 database that service-asset has already set up:
 *
 *	APP__DATABASE__URL=mysql://root:password@127.0.0.1:3306/yield_sync_v1 cargo test -- --ignored --test-threads=1
 */
@@ -223,30 +210,49 @@ mod tests
 	use super::*;
 
 
-	async fn asset_count(table: &TableSecurity) -> i64
+	/**
+	* A prepared database and the asset row service-asset would have created for this CIK.
+	*/
+	async fn table_with_asset(cik: &str) -> (TableSecurity, i32)
 	{
-		let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM asset").fetch_one(
-			table.db_connection.pool()
-		).await.unwrap();
+		dotenvy::dotenv().ok();
+
+		let db_connection = Arc::new(DatabaseConnection::new().await.unwrap());
+
+		db_connection.prepare().await.unwrap();
+
+		sqlx::query("DELETE FROM asset WHERE security_cik = ?").bind(cik).execute(db_connection.pool()).await.unwrap();
+
+		let asset_id: i32 = sqlx::query(
+			r#"
+				INSERT INTO asset (security_cik, name, type, sector, industry)
+				VALUES (?, 'Test Corp', 'security', 'Other', 'Other')
+			"#
+		).bind(
+			cik
+		).execute(
+			db_connection.pool()
+		).await.unwrap().last_insert_id() as i32;
+
+		(TableSecurity::new(db_connection), asset_id)
+	}
+
+	async fn count(table: &TableSecurity, sql: &str, cik: &str) -> i64
+	{
+		let (n,): (i64,) = sqlx::query_as(sql).bind(cik).fetch_one(table.db_connection.pool()).await.unwrap();
 
 		n
 	}
 
 	#[tokio::test]
 	#[ignore]
-	async fn create_row_is_atomic()
+	async fn create_row_writes_security_and_profile_together()
 	{
-		let table = TableSecurity::new(Arc::new(DatabaseConnection::new().await.unwrap()));
+		let (table, asset_id) = table_with_asset("9999999").await;
 
-		sqlx::query("DELETE FROM asset WHERE id IN (SELECT asset_id FROM security WHERE cik = '9999999')").execute(
-			table.db_connection.pool()
-		).await.unwrap();
-
-		let before: i64 = asset_count(&table).await;
-
-		let asset_id: i32 = table.create_row(
+		table.create_row(
+			asset_id,
 			"9999999",
-			"Test Corp",
 			"Austin",
 			"US",
 			"TX",
@@ -260,30 +266,14 @@ mod tests
 			"test.example",
 		).await.unwrap();
 
-		assert!(asset_id > 0);
-		assert!(table.get_by_cik("9999999").await.unwrap().is_some());
-		assert_eq!(asset_count(&table).await, before + 1);
+		assert_eq!(count(&table, "SELECT COUNT(*) FROM security WHERE cik = ?", "9999999").await, 1);
+		assert_eq!(count(&table, "SELECT COUNT(*) FROM security_profile WHERE security_cik = ?", "9999999").await, 1);
 
-		// Same CIK again: the asset insert succeeds, the security insert fails, both roll back
-		let duplicate = table.create_row(
-			"9999999",
-			"Test Corp Copy",
-			"",
-			"",
-			"",
-			"",
-			"",
-			"",
-			"",
-			"",
-			"",
-			"",
-			"",
-		).await;
+		// Same CIK again: the security insert fails and nothing new is left behind
+		let duplicate = table.create_row(asset_id, "9999999", "", "", "", "", "", "", "", "", "", "", "").await;
 
-		assert!(duplicate.is_err(), "duplicate CIK must fail");
 		assert!(duplicate.unwrap_err().to_string().contains("Duplicate entry"), "original error is passed through");
-		assert_eq!(asset_count(&table).await, before + 1, "no orphan asset row after the failure");
+		assert_eq!(count(&table, "SELECT COUNT(*) FROM security WHERE cik = ?", "9999999").await, 1);
 
 		sqlx::query("DELETE FROM asset WHERE id = ?").bind(asset_id).execute(table.db_connection.pool()).await.unwrap();
 	}
@@ -292,15 +282,11 @@ mod tests
 	#[ignore]
 	async fn update_row_recreates_missing_profile()
 	{
-		let table = TableSecurity::new(Arc::new(DatabaseConnection::new().await.unwrap()));
+		let (table, asset_id) = table_with_asset("9999998").await;
 
-		sqlx::query("DELETE FROM asset WHERE id IN (SELECT asset_id FROM security WHERE cik = '9999998')").execute(
-			table.db_connection.pool()
-		).await.unwrap();
-
-		let asset_id: i32 = table.create_row(
+		table.create_row(
+			asset_id,
 			"9999998",
-			"Test Corp",
 			"Austin",
 			"US",
 			"TX",
@@ -314,7 +300,6 @@ mod tests
 			"test.example",
 		).await.unwrap();
 
-		// What a rebuild of the SEC tables leaves behind: the security row without its profile
 		sqlx::query("DELETE FROM security_profile WHERE security_cik = '9999998'").execute(
 			table.db_connection.pool()
 		).await.unwrap();
@@ -330,19 +315,18 @@ mod tests
 			"123456789",
 			"operating",
 			"555-0101",
-			"5678",
+			"1234",
 			"test.example",
 		).await.unwrap();
 
-		let (city, sic): (String, String) = sqlx::query_as(
-			"SELECT business_city, sic FROM security_profile WHERE security_cik = '9999998'"
+		let (city,): (String,) = sqlx::query_as(
+			"SELECT business_city FROM security_profile WHERE security_cik = '9999998'"
 		).fetch_one(
 			table.db_connection.pool()
 		).await.unwrap();
 
-		assert_eq!((city.as_str(), sic.as_str()), ("Dallas", "5678"));
+		assert_eq!(city, "Dallas");
 
-		// A second update changes the existing row
 		table.update_row(
 			"9999998",
 			"Houston",
@@ -354,17 +338,17 @@ mod tests
 			"123456789",
 			"operating",
 			"555-0102",
-			"5678",
+			"1234",
 			"test.example",
 		).await.unwrap();
 
 		let (city,): (String,) = sqlx::query_as(
-			"SELECT business_city FROM security_profile WHERE security_cik = '9999998'"
+			"SELECT business_city FROM v_asset_security WHERE cik = '9999998'"
 		).fetch_one(
 			table.db_connection.pool()
 		).await.unwrap();
 
-		assert_eq!(city, "Houston");
+		assert_eq!(city, "Houston", "the view reads the profile");
 
 		sqlx::query("DELETE FROM asset WHERE id = ?").bind(asset_id).execute(table.db_connection.pool()).await.unwrap();
 	}

@@ -20,7 +20,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 
 ENV TZ=America/New_York
 
-COPY --from=builder /app/target/release/database-security-synchronizer .
+COPY --from=builder /app/target/release/service-security .
 
 # Exec form so the binary is PID 1 and receives SIGTERM from `docker stop`
-CMD ["./database-security-synchronizer"]
+CMD ["./service-security"]
