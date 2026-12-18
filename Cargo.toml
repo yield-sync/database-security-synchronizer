@@ -5,6 +5,7 @@ edition = "2021"
 
 [dependencies]
 async-trait = "0.1"
+axum = "0.7"
 dotenvy = "0.15"
 chrono = { version = "0.4", features = ["serde"] }
 clap = { version = "4.0", features = ["derive"] }
@@ -19,4 +20,4 @@ uuid = { version = "1.0", features = ["v4", "serde"] }
 zip = "0.6"
 
 [dev-dependencies]
-axum = "0.7"
+tower = { version = "0.4", features = ["util"] }

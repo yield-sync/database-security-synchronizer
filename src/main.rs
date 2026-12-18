@@ -1,17 +1,21 @@
 mod logger;
+mod api;
 mod database;
 mod handler;
 mod schema;
 
+use std::env;
 use std::error::Error;
 use std::sync::Arc;
 
 use chrono::Local;
 use clap::Parser;
 use dotenvy::dotenv;
+use tokio::net::TcpListener;
 use tokio::signal::unix::{ signal, SignalKind };
 use tokio::time::sleep;
 
+use crate::api::ApiState;
 use crate::database::database_connection::DatabaseConnection;
 use crate::handler::{ HandlerDatabaseSecuritySynchronizer, HandlerTime };
 
@@ -42,9 +46,54 @@ async fn main() -> AppResult<()>
 
 	log_info!("service-security starting up at {}", Local::now().format("%Y-%m-%d %H:%M:%S"));
 
+	// --once only syncs, so it serves no API and needs no key or port
+	let lookup_api: Option<(String, TcpListener)> = match args.once
+	{
+		true => None,
+		false =>
+		{
+			let service_key: String = env::var("APP__SERVICE_KEY").map(
+				|key| key.trim().to_string()
+			).unwrap_or_default();
+
+			if service_key.is_empty()
+			{
+				return Err("APP__SERVICE_KEY environment variable not set".into());
+			}
+
+			let port: String = env::var("PORT").unwrap_or_else(|_| "8080".to_string());
+
+			// [::] so Railway's private network (IPv6) can reach it; 0.0.0.0 on machines without IPv6
+			let listener: TcpListener = match TcpListener::bind(format!("[::]:{}", port)).await
+			{
+				Ok(listener) => listener,
+				Err(_) => TcpListener::bind(format!("0.0.0.0:{}", port)).await?,
+			};
+
+			log_info!("Lookup API listening on port {}", port);
+
+			Some((service_key, listener))
+		}
+	};
+
 	let db_connection = Arc::new(DatabaseConnection::new().await?);
 
 	db_connection.prepare().await?;
+
+	if let Some((service_key, listener)) = lookup_api
+	{
+		let state: ApiState = ApiState { db: db_connection.pool().clone(), service_key };
+
+		tokio::spawn(
+			async move
+			{
+				if let Err(e) = axum::serve(listener, api::app(state)).await
+				{
+					log_error!("Lookup API stopped: {}", e);
+				}
+			}
+		);
+	}
 
 	let handler_database_security_synchronizer = HandlerDatabaseSecuritySynchronizer::new(db_connection.clone()).await?;
 
