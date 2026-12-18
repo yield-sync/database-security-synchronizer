@@ -21,12 +21,20 @@ The code that actually creates each service's tables is its migrations file.
 
 ## What it owns
 
-These tables, views and seed data, created by this service on start (migrations in `src/database/database_schema.rs`,
-recorded in `service_security_schema_migration`):
+These tables, views and seed data, created by this service on start by `database_schema::prepare`
+(`src/database_schema/mod.rs`). Migrations are recorded in `service_security_schema_migration`.
 
 - `security`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`
 - `filing` and the `filing_*` value tables, `sec_filing_info` (seeded on every start), `sec_submission_file_hash`
 - the `v_asset_security`, `v_security_*` and `v_stock` views (dropped and recreated on every start)
+
+```
+src/database_schema/
+	mod.rs         prepare() (runs on start)
+	migration.rs   the numbered migrations (SQL)
+	seed.rs        sec_filing_info, written on every start
+	view.rs        the views, dropped and recreated on every start
+```
 
 ## Assets come from service-asset
 

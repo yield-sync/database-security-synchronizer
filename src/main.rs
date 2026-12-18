@@ -1,5 +1,6 @@
 mod logger;
 mod database;
+mod database_schema;
 mod handler;
 mod schema;
 

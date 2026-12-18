@@ -9,4 +9,3 @@ pub mod table_sec_submission_file_hash;
 pub mod table_security;
 pub mod table_security_exchange_ticker;
 pub mod table_filing;
-pub mod database_schema;
