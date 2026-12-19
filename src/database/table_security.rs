@@ -343,12 +343,12 @@ mod tests
 		).await.unwrap();
 
 		let (city,): (String,) = sqlx::query_as(
-			"SELECT business_city FROM v_asset_security WHERE cik = '9999998'"
+			"SELECT business_city FROM security_profile WHERE security_cik = '9999998'"
 		).fetch_one(
 			table.db_connection.pool()
 		).await.unwrap();
 
-		assert_eq!(city, "Houston", "the view reads the profile");
+		assert_eq!(city, "Houston", "the profile is updated");
 
 		sqlx::query("DELETE FROM asset WHERE id = ?").bind(asset_id).execute(table.db_connection.pool()).await.unwrap();
 	}

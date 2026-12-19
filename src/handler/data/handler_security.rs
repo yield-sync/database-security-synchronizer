@@ -240,7 +240,12 @@ mod tests
 		handler.synchronize(&test_security("9999995", "Austin")).await.unwrap();
 
 		let (linked_asset_id, city): (i32, String) = sqlx::query_as(
-			"SELECT asset_id, business_city FROM v_asset_security WHERE cik = '9999995'"
+			r#"
+				SELECT s.asset_id, sp.business_city
+				FROM security s
+				JOIN security_profile sp ON sp.security_cik = s.cik
+				WHERE s.cik = '9999995'
+			"#
 		).fetch_one(
 			pool
 		).await.unwrap();
@@ -251,7 +256,12 @@ mod tests
 		handler.synchronize(&test_security("9999995", "Houston")).await.unwrap();
 
 		let (count, city): (i64, String) = sqlx::query_as(
-			"SELECT COUNT(*), MAX(business_city) FROM v_asset_security WHERE cik = '9999995'"
+			r#"
+				SELECT COUNT(*), MAX(sp.business_city)
+				FROM security s
+				JOIN security_profile sp ON sp.security_cik = s.cik
+				WHERE s.cik = '9999995'
+			"#
 		).fetch_one(
 			pool
 		).await.unwrap();
