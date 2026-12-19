@@ -78,6 +78,9 @@ service-asset's `APP__SERVICE_KEY`). `APP__SERVICE_KEY` is required unless you r
 services send to the API, and service-portfolio's `APP__SERVICE_SECURITY__KEY` must be the same value. `PORT` is the
 API's port (default `8080`).
 
+On start it creates the database in the URL (e.g. `yield_sync_v1`) if it doesn't exist yet, so the MySQL user needs
+`CREATE` permission on it.
+
 ## Tests
 
 ```sh
