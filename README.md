@@ -12,28 +12,27 @@ tables, listed here. It can read the others, but never changes them.
 |---|---|
 | server | `user`, `user_recovery`, `user_verification` |
 | service-asset | `asset`, `sector`, `industry` |
-| service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash`, and the `v_asset_security`, `v_security_*` and `v_stock` views |
+| service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash` |
 | service-cryptocurrency | `cryptocurrency`, `cryptocurrency_platform`, `query_cryptocurrency`, the `v_asset_cryptocurrency` view and the `create_cryptocurrency` procedure |
 | service-portfolio | `portfolio`, `portfolio_allocation_sector`, `position` and its triggers |
-| service-candle | `asset_candle` and the `v_candle_*` views |
+| service-candle | `asset_candle` |
 
 The code that actually creates each service's tables is its migrations file.
 
 ## What it owns
 
-These tables, views and seed data, created by this service on start by `database_schema::prepare`
+These tables and seed data, created by this service on start by `database_schema::prepare`
 (`src/database_schema/mod.rs`). Migrations are recorded in `service_security_schema_migration`.
 
 - `security`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`
 - `filing` and the `filing_*` value tables, `sec_filing_info` (seeded on every start), `sec_submission_file_hash`
-- the `v_asset_security`, `v_security_*` and `v_stock` views (dropped and recreated on every start)
 
 ```
 src/database_schema/
 	mod.rs         prepare() (runs on start)
 	migration.rs   the numbered migrations (SQL)
 	seed.rs        sec_filing_info, written on every start
-	view.rs        the views, dropped and recreated on every start
+	view.rs        drops the retired views (v_asset_security, v_security_*, v_stock)
 ```
 
 ## Assets come from service-asset

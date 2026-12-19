@@ -1,12 +1,13 @@
 # What this service owns
 
 service-security owns `security`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the
-`filing_*` tables, `sec_filing_info` and `sec_submission_file_hash` in the shared yield_sync_v1 database, plus the
-`v_asset_security`, `v_security_*` and `v_stock` views. No other service creates or alters them.
+`filing_*` tables, `sec_filing_info` and `sec_submission_file_hash` in the shared yield_sync_v1 database. No other
+service creates or alters them.
 
 - Change these tables only by adding a new numbered migration in `src/database_schema/migration.rs`; never edit one
   that has been deployed. Migrations are recorded in `service_security_schema_migration`.
 - Views (`RECREATED` in `src/database_schema/view.rs`) are dropped and created again on every start; edit them in place.
+  There are none now: it only drops the retired `v_asset_security`, `v_security_*` and `v_stock`.
 - Never write to `asset`, `sector` or `industry`: they belong to service-asset. Get asset ids from its
   `POST /asset/security`.
 
@@ -19,10 +20,10 @@ tables. It may read another service's tables, but never changes them: it asks th
 |---|---|
 | server | `user`, `user_recovery`, `user_verification` |
 | service-asset | `asset`, `sector`, `industry` |
-| service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash`, the `v_asset_security` / `v_security_*` / `v_stock` views |
-| service-cryptocurrency | `cryptocurrency`, `cryptocurrency_platform`, `query_cryptocurrency`, `v_asset_cryptocurrency`, the `create_cryptocurrency` procedure |
+| service-security | `security`, `security_profile`, `security_exchange_ticker`, `security_estimated_earnings_and_revenue`, `filing`, the `filing_*` tables, `sec_filing_info`, `sec_submission_file_hash` |
+| service-cryptocurrency | `cryptocurrency`, `cryptocurrency_platform`, `query_cryptocurrency`, the `create_cryptocurrency` procedure |
 | service-portfolio | `portfolio`, `portfolio_allocation_sector`, `position`, its triggers |
-| service-candle | `asset_candle`, the `v_candle_*` views |
+| service-candle | `asset_candle` |
 
 ## How the services talk
 
