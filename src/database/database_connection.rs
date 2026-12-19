@@ -1,3 +1,6 @@
+use std::str::FromStr;
+
+use sqlx::mysql::MySqlConnectOptions;
 use sqlx::MySqlPool;
 
 use crate::database_schema;
@@ -20,7 +23,11 @@ impl DatabaseConnection
 
 		log_info!("Creating connection to Database..");
 
-		let pool = MySqlPool::connect(&database_url).await?;
+		let options: MySqlConnectOptions = MySqlConnectOptions::from_str(&database_url)?;
+
+		database_schema::create_database(&options).await?;
+
+		let pool = MySqlPool::connect_with(options).await?;
 
 		log_info!("Database connection established");
 
